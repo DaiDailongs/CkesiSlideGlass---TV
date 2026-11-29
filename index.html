@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CkesiSlideGlass - TV</title>
+<!-- 仅保留 PPTX 导出库 -->
+<script src="https://cdn.jsdelivr.net/gh/gitbrent/pptxgenjs/dist/pptxgen.bundle.js"></script>
+<style>
+  /* 针对电视大屏和 Android 9 专门优化的样式 */
+  :root {
+    --accent: #00d2ff;
+    --bg-color: #1a202c; /* 纯色深底，防止旧电视浏览器渲染渐变出错 */
+    --panel-bg: #2d3748;
+    --text-main: #ffffff;
+  }
+  
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
+  body {
+    background-color: var(--bg-color);
+    width: 100vw; height: 100vh;
+    color: var(--text-main); overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  
+  /* 顶部导航栏（大按钮，防误触） */
+  header {
+    height: 90px; display: flex; align-items: center; justify-content: center; gap: 30px;
+    background: #111827; border-bottom: 2px solid #374151;
+  }
+  .tab-btn {
+    background: #374151; border: 3px solid transparent; color: #9ca3af;
+    font-size: 28px; font-weight: bold; padding: 12px 40px; border-radius: 12px;
+    transition: all 0.2s; outline: none; cursor: pointer;
+  }
+  /* 遥控器选中时的极亮高亮 */
+  .tab-btn.focused, .tab-btn:focus {
+    color: #000; background: var(--accent); border-color: #fff;
+    transform: scale(1.05); box-shadow: 0 0 20px var(--accent);
+  }
+  
+  /* 页面容器 */
+  .page { display: none; flex: 1; padding: 30px; overflow: hidden; }
+  .page.active { display: flex; }
+
+  /* ================= 1. 编辑台 ================= */
+  #page-editor { flex-direction: row; gap: 30px; }
+  
+  .editor-box {
+    flex: 1; display: flex; flex-direction: column; background: var(--panel-bg);
+    border-radius: 16px; padding: 20px; border: 2px solid #4b5563;
+  }
+  .editor-box h2 { font-size: 24px; color: var(--accent); margin-bottom: 15px; }
+  
+  textarea {
+    width: 100%; flex: 1; background: #111827; color: #fff; border: 2px solid #374151;
+    border-radius: 10px; padding: 20px; font-family: monospace; font-size: 28px; 
+    line-height: 1.8; resize: none; outline: none;
+  }
+  textarea:focus { border-color: var(--accent); }
+  
+  .help-box {
+    width: 35%; background: var(--panel-bg); border-radius: 16px; padding: 25px;
+    border: 2px solid #4b5563; overflow-y: auto;
+  }
+  .help-box h2 { font-size: 24px; color: var(--accent); margin-bottom: 20px; border-bottom: 2px solid #4b5563; padding-bottom: 10px; }
+  .help-box p { font-size: 20px; margin-bottom: 15px; color: #d1d5db; }
+  .help-box code { background: #111827; color: #fbbf24; padding: 4px 8px; border-radius: 6px; font-family: monospace; font-size: 20px;}
+
+  /* ================= 2. 演示厅 ================= */
+  #page-presentation { flex-direction: column; align-items: center; overflow-y: auto; }
+  
+  .slide {
+    background: #ffffff; color: #333333; padding: 60px; border-radius: 12px;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.5); 
+    width: 100%; max-width: 1500px; min-height: 60vh;
+    display: flex; flex-direction: column; margin-bottom: 50px; flex-shrink: 0;
+  }
+  
+  /* PPT 超大字体 */
+  .slide h1 { font-size: 64px; border-bottom: 4px solid var(--accent); padding-bottom: 20px; margin-bottom: 30px; color: #1E3C72; }
+  .slide h2 { font-size: 40px; color: #2A5298; margin: 25px 0 15px; }
+  .slide ul { padding-left: 40px; margin-bottom: 20px; }
+  .slide li { margin-bottom: 15px; font-size: 32px; }
+  .slide p { font-size: 32px; margin-bottom: 20px; }
+  .slide blockquote { border-left: 8px solid #ccc; padding-left: 20px; color: #666; font-size: 32px; font-style: italic; margin: 20px 0; }
+  .slide .divider { height: 2px; background: #eee; margin: 30px 0; }
+  
+  .shape-box { display: flex; align-items: center; justify-content: center; margin: 20px auto; font-size: 32px; font-weight: bold; }
+  .shape-box.rect { border-radius: 12px; }
+  .shape-box.circle { border-radius: 50%; }
+</style>
+</head>
+<body>
+
+<header>
+  <button class="tab-btn focused" id="tab1" tabindex="0">1. 语法编辑</button>
+  <button class="tab-btn" id="tab2" tabindex="0">2. 全屏演示</button>
+</header>
+
+<!-- 页面 1：编辑台 -->
+<div class="page active" id="page-editor">
+  <div class="editor-box">
+    <h2>输入内容（用遥控器按确定键调出键盘）</h2>
+    <textarea id="editor" spellcheck="false"></textarea>
+  </div>
+  
+  <div class="help-box">
+    <h2>语法指南</h2>
+    <p><code># 标题</code> 大标题</p>
+    <p><code>## 小标题</code> 小标题</p>
+    <p><code>- 列表</code> 列表项</p>
+    <p><code>---</code> 分页</p>
+    <p><code>[矩形: 宽=400, 高=100, 色=#ff4757, 文字=红框]</code></p>
+    <p><code>[圆形: 大小=200, 色=#00d2ff, 文字=蓝圆]</code></p>
+  </div>
+</div>
+
+<!-- 页面 2：演示厅 -->
+<div class="page" id="page-presentation">
+  <div id="preview-area" style="width: 100%; display: flex; flex-direction: column; align-items: center;"></div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  const editor = document.getElementById('editor');
+  const preview = document.getElementById('preview-area');
+  const tab1 = document.getElementById('tab1');
+  const tab2 = document.getElementById('tab2');
+  const pageEditor = document.getElementById('page-editor');
+  const pagePresentation = document.getElementById('page-presentation');
+
+  // 默认内容
+  editor.value = `# TV版演示工作台
+专为电视大屏和遥控器优化。
+
+## 操作说明
+- 按遥控器【左/右】键切换标签
+- 在演示厅按【上/下】键滚动页面
+- 编辑区支持自动实时同步
+
+[矩形: 宽=500, 高=100, 色=#2A5298, 字色=#ffffff, 文字=深蓝色横幅]
+
+[圆形: 大小=200, 色=#00d2ff, 字色=#000000, 文字=圆]
+
+---
+# 第二页
+排版在电视上非常清晰。
+
+[文字颜色: #ff4757, 红色大字]
+[居中: 居中显示]`;
+
+  /* ================= 切换标签 ================= */
+  function switchTab(tab) {
+    if (tab === 'editor') {
+      tab1.classList.add('focused'); tab2.classList.remove('focused');
+      pageEditor.classList.add('active'); pagePresentation.classList.remove('active');
+      tab1.focus();
+    } else {
+      tab2.classList.add('focused'); tab1.classList.remove('focused');
+      pagePresentation.classList.add('active'); pageEditor.classList.remove('active');
+      tab2.focus();
+      parseSyntax(editor.value); // 切到演示厅时刷新
+    }
+  }
+
+  tab1.onclick = () => switchTab('editor');
+  tab2.onclick = () => switchTab('presentation');
+
+  // 遥控器左右键切换
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' && document.activeElement !== editor) switchTab('presentation');
+    if (e.key === 'ArrowLeft' && document.activeElement !== editor) switchTab('editor');
+  });
+
+  /* ================= 解析器 ================= */
+  function parseSyntax(text) {
+    let slidesData = text.split(/\n---\n/);
+    let html = '';
+
+    slidesData.forEach(slideText => {
+      let slideHtml = '';
+      let inList = false;
+      const closeList = () => { if(inList) { slideHtml += '</ul>'; inList = false; } };
+
+      slideText.split('\n').forEach(line => {
+        const t = line.trim();
+        if(!t) return;
+
+        if(t.startsWith('# ')) {
+          closeList(); slideHtml += `<h1>${t.slice(2)}</h1>`;
+        } else if(t.startsWith('## ')) {
+          closeList(); slideHtml += `<h2>${t.slice(3)}</h2>`;
+        } else if(t.startsWith('- ')) {
+          if(!inList) { slideHtml += '<ul>'; inList = true; }
+          slideHtml += `<li>${t.slice(2)}</li>`;
+        } else if(t.startsWith('> ')) {
+          closeList(); slideHtml += `<blockquote>${t.slice(2)}</blockquote>`;
+        } else if(t.startsWith('[矩形:') || t.startsWith('[圆形:')) {
+          closeList();
+          const isRect = t.startsWith('[矩形:');
+          const contentRaw = t.slice(4, -1);
+          let w = isRect ? '300px' : '150px', h = '150px', bg = '#eee', color = '#333', txt = contentRaw;
+          
+          contentRaw.split(',').forEach(p => {
+            if(p.includes('宽=')) w = p.split('=')[1].trim() + 'px';
+            if(p.includes('高=')) h = p.split('=')[1].trim() + 'px';
+            if(p.includes('大小=')) { w = p.split('=')[1].trim() + 'px'; h = w; }
+            if(p.includes('色=')) bg = p.split('=')[1].trim();
+            if(p.includes('字色=')) color = p.split('=')[1].trim();
+            if(p.includes('文字=')) txt = p.split('文字=')[1].trim();
+          });
+          slideHtml += `<div class="shape-box ${isRect?'rect':'circle'}" style="width:${w}; height:${h}; background:${bg}; color:${color};">${txt}</div>`;
+        } else if(t.startsWith('[文字颜色:')) {
+          closeList();
+          const m = t.match(/\[文字颜色:\s*(#[a-fA-F0-9]{3,6})\s*,\s*(.*?)\]/);
+          if(m) slideHtml += `<p style="color:${m[1]};">${m[2]}</p>`; else slideHtml += `<p>${t}</p>`;
+        } else if(t.startsWith('[居中:')) {
+          closeList();
+          const m = t.match(/\[居中:\s*(.*?)\]/);
+          if(m) slideHtml += `<p style="text-align:center;">${m[1]}</p>`;
+        } else if(t === '===') {
+          closeList(); slideHtml += `<div class="divider"></div>`;
+        } else {
+          closeList(); slideHtml += `<p>${t}</p>`;
+        }
+      });
+      closeList();
+      html += `<div class="slide">${slideHtml}</div>`;
+    });
+
+    preview.innerHTML = html || '<div class="slide"><p>暂无内容</p></div>';
+  }
+
+  // 初始化渲染
+  parseSyntax(editor.value);
+})();
+</script>
+</body>
+</html>
